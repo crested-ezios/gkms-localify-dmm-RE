@@ -5,15 +5,20 @@ $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\v
 [string[]]$vsArguments=@('-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath')
 $vsRoot=& $vswhere @vsArguments
 if($LASTEXITCODE -ne 0) { throw "vswhere failed: $LASTEXITCODE" }
+if(!$vsRoot) {
+    $vsRoot=& $vswhere @($vsArguments + '-prerelease')
+    if($LASTEXITCODE -ne 0) { throw "vswhere failed: $LASTEXITCODE" }
+}
 if(!$vsRoot) { throw 'Visual Studio C++ x64 build tools are required.' }
 $vcRoot=Get-ChildItem -LiteralPath (Join-Path $vsRoot 'VC\Tools\MSVC') -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-$kitsRoot=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+$kitsRoot=(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10 -ErrorAction SilentlyContinue).KitsRoot10
+if(!$kitsRoot -or !(Test-Path -LiteralPath (Join-Path $kitsRoot 'Include'))) { $kitsRoot=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10' }
 $sdk=Get-ChildItem -LiteralPath (Join-Path $kitsRoot 'Include') -Directory |
     Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'um\Windows.h')) } |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
 if (!$sdk) { throw 'A Windows SDK with desktop headers is required.' }
 $dotnetRoot=Join-Path $env:ProgramFiles 'dotnet'
-$hostPack=Get-ChildItem -LiteralPath (Join-Path $dotnetRoot 'packs\Microsoft.NETCore.App.Host.win-x64') -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+$hostPack=Get-ChildItem -LiteralPath (Join-Path $dotnetRoot 'packs\Microsoft.NETCore.App.Host.win-x64') -Directory | Sort-Object { [version]($_.Name -split '-')[0] }, { $_.Name -notmatch '-' } -Descending | Select-Object -First 1
 $hostNative=Join-Path $hostPack.FullName 'runtimes\win-x64\native'
 $output=Join-Path $PSScriptRoot "bin\$Configuration\net6.0"
 $obj=Join-Path $PSScriptRoot "obj\$Configuration\net6.0\native"
@@ -47,6 +52,11 @@ try {
         [string[]]$overlayArguments=@('/nologo','/c','/O2','/MT','/EHsc','/std:c++17','/W4',('/Fo'+$overlayObject),(Join-Path $PSScriptRoot 'NativeOverlay.cpp'))
         & $compiler @overlayArguments
         if($LASTEXITCODE -ne 0) { throw "Native overlay compilation failed: $LASTEXITCODE" }
+        $overlayTarget=Join-Path $output 'Gkms.NativeOverlay.dll'
+        $overlayLinkObjects=$objects | Where-Object { $_ -ne $proxyObject }
+        [string[]]$overlayDllArguments=@('/nologo','/LD',$overlayObject)+$overlayLinkObjects+@('/link',('/OUT:'+$overlayTarget),('/IMPLIB:'+(Join-Path $obj 'overlay.lib')),'/INCREMENTAL:NO','/OPT:NOICF','kernel32.lib','user32.lib','d3d11.lib','d3dcompiler.lib','imm32.lib')
+        & $compiler @overlayDllArguments
+        if($LASTEXITCODE -ne 0) { throw "Native overlay DLL link failed: $LASTEXITCODE" }
         $objects+=,$overlayObject
     }
     $target=Join-Path $output 'version.dll'

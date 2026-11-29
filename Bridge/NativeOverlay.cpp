@@ -26,8 +26,13 @@ using FrameCallback=int(__cdecl*)(int,int,float,float,int);
 namespace {
 using Present=HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*,UINT,UINT);
 using Resize=HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*,UINT,UINT,UINT,DXGI_FORMAT,UINT);
+using ExternalCreateHook=int(__cdecl*)(void*,void*,void**);
+using ExternalToggleHook=int(__cdecl*)(void*);
 Present presentOriginal{}; Resize resizeOriginal{};
 void* presentTarget{}; void* resizeTarget{};
+ExternalCreateHook externalCreateHook{};
+ExternalToggleHook externalEnableHook{};
+ExternalToggleHook externalDisableHook{};
 std::atomic<FrameCallback> frameCallback{};
 std::atomic<bool> visible{false};
 std::atomic<bool> captureMouse{false},captureKeyboard{false};
@@ -280,14 +285,26 @@ OVERLAY_API int GkmsOverlayStart(FrameCallback callback,HWND explicitWindow) {
     if(FAILED(result) && create) result=create(nullptr,D3D_DRIVER_TYPE_WARP,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&d,&chain,&dummyDevice,nullptr,&dummyContext);
     if(FAILED(result)) { DestroyWindow(window); return 2; }
     auto table=*reinterpret_cast<void***>(chain.Get()); presentTarget=table[8]; resizeTarget=table[13];
-    auto initialized=MH_Initialize();
-    bool ok=initialized==MH_OK || initialized==MH_ERROR_ALREADY_INITIALIZED;
-    ok=ok && MH_CreateHook(presentTarget,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&presentOriginal))==MH_OK;
-    ok=ok && MH_CreateHook(resizeTarget,reinterpret_cast<void*>(OnResize),reinterpret_cast<void**>(&resizeOriginal))==MH_OK;
-    if(ok) ok=MH_EnableHook(resizeTarget)==MH_OK && MH_EnableHook(presentTarget)==MH_OK;
-    chain.Reset(); dummyContext.Reset(); dummyDevice.Reset(); DestroyWindow(window);
-    if(!ok) { MH_DisableHook(presentTarget); MH_DisableHook(resizeTarget); MH_RemoveHook(presentTarget); MH_RemoveHook(resizeTarget); presentOriginal=nullptr; resizeOriginal=nullptr; return 3; }
+    bool ok=false;
+    if(externalCreateHook && externalEnableHook && externalDisableHook) {
+        ok=externalCreateHook(presentTarget,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&presentOriginal))==0 &&
+           externalCreateHook(resizeTarget,reinterpret_cast<void*>(OnResize),reinterpret_cast<void**>(&resizeOriginal))==0 &&
+           externalEnableHook(resizeTarget)==0 && externalEnableHook(presentTarget)==0;
+        chain.Reset(); dummyContext.Reset(); dummyDevice.Reset(); DestroyWindow(window);
+        if(!ok) { externalDisableHook(presentTarget); externalDisableHook(resizeTarget); presentOriginal=nullptr; resizeOriginal=nullptr; return 3; }
+    } else {
+        auto initialized=MH_Initialize();
+        ok=initialized==MH_OK || initialized==MH_ERROR_ALREADY_INITIALIZED;
+        ok=ok && MH_CreateHook(presentTarget,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&presentOriginal))==MH_OK;
+        ok=ok && MH_CreateHook(resizeTarget,reinterpret_cast<void*>(OnResize),reinterpret_cast<void**>(&resizeOriginal))==MH_OK;
+        if(ok) ok=MH_EnableHook(resizeTarget)==MH_OK && MH_EnableHook(presentTarget)==MH_OK;
+        chain.Reset(); dummyContext.Reset(); dummyDevice.Reset(); DestroyWindow(window);
+        if(!ok) { MH_DisableHook(presentTarget); MH_DisableHook(resizeTarget); MH_RemoveHook(presentTarget); MH_RemoveHook(resizeTarget); presentOriginal=nullptr; resizeOriginal=nullptr; return 3; }
+    }
     frameCallback=callback; return 0;
+}
+OVERLAY_API void GkmsOverlaySetHooks(ExternalCreateHook create,ExternalToggleHook enable,ExternalToggleHook disable) {
+    externalCreateHook=create; externalEnableHook=enable; externalDisableHook=disable;
 }
 OVERLAY_API void GkmsOverlaySetOpen(int value) { SetVisible(value!=0); }
 OVERLAY_API int GkmsOverlayIsOpen() { return visible?1:0; }

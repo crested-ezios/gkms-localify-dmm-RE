@@ -8,6 +8,8 @@ public sealed class Entry : IGameServices,IAdvancedGameServices
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct Startup { public nint GameAssembly,Create,Enable,Disable,GameDirectory; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StartupV2 { public nint GameAssembly,Create,Enable,Disable,GameDirectory,OverlayLibrary; }
     private static Entry? current;
     private static readonly object logLock=new();
     private readonly NativeRuntime runtime;
@@ -15,9 +17,11 @@ public sealed class Entry : IGameServices,IAdvancedGameServices
     private readonly PluginHost host;
     private readonly GameOverlay? overlay;
     private readonly string logFile;
-    private Entry(Startup startup)
+    private Entry(StartupV2 startup)
     {
         var game=Marshal.PtrToStringUni(startup.GameDirectory) ?? throw new InvalidDataException("Missing game directory.");
+        var overlayLibrary=startup.OverlayLibrary!=0 ? Marshal.PtrToStringUni(startup.OverlayLibrary) : null;
+        if(string.IsNullOrWhiteSpace(overlayLibrary)) overlayLibrary=Path.Combine(game,"version.dll");
         var data=Path.Combine(game,"gakumas-local");
         var root=Path.Combine(data,"re");
         logFile=Path.Combine(root,"runtime.log");
@@ -40,7 +44,7 @@ public sealed class Entry : IGameServices,IAdvancedGameServices
             // in-game context. No Windows Forms or external GUI process is loaded.
             var imgui=NativeLibrary.Load(Path.Combine(root,"runtimes","win-x64","native","cimgui.dll"));
             NativeLibrary.SetDllImportResolver(typeof(ImGuiNET.ImGui).Assembly,(name,_,_)=>name is "cimgui" or "cimgui.dll"?imgui:IntPtr.Zero);
-            overlay=new GameOverlay(root,Path.Combine(game,"version.dll"),Log);
+            overlay=new GameOverlay(root,overlayLibrary,Log);
             RuntimeClient.OpenPanel=()=>overlay.SetVisible(true);
         }
         catch(Exception error) { Log("[Error] Game overlay unavailable: "+error); }
@@ -51,9 +55,20 @@ public sealed class Entry : IGameServices,IAdvancedGameServices
     {
         try
         {
-            if(length!=Marshal.SizeOf<Startup>() || arguments==0) return -1;
+            if(arguments==0) return -1;
+            StartupV2 startup;
+            if(length==Marshal.SizeOf<Startup>())
+            {
+                var v1=Marshal.PtrToStructure<Startup>(arguments);
+                startup=new StartupV2 { GameAssembly=v1.GameAssembly, Create=v1.Create, Enable=v1.Enable, Disable=v1.Disable, GameDirectory=v1.GameDirectory };
+            }
+            else if(length==Marshal.SizeOf<StartupV2>())
+            {
+                startup=Marshal.PtrToStructure<StartupV2>(arguments);
+            }
+            else return -1;
             if(current!=null) return 0;
-            current=new Entry(Marshal.PtrToStructure<Startup>(arguments));
+            current=new Entry(startup);
             return 0;
         }
         catch(Exception error)
@@ -68,6 +83,21 @@ public sealed class Entry : IGameServices,IAdvancedGameServices
             catch { /* Never let a logging failure cross the unmanaged entry boundary. */ }
             return -2;
         }
+    }
+    [UnmanagedCallersOnly]
+    public static int Shutdown(nint arguments,int length)
+    {
+        try
+        {
+            var instance=current;
+            current=null;
+            if(instance==null) return 0;
+            instance.overlay?.Dispose();
+            instance.host.Dispose();
+            instance.Log("Runtime stopped.");
+            return 0;
+        }
+        catch { return -1; }
     }
     private void Log(string message)
     {
