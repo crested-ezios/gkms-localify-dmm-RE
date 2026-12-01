@@ -75,7 +75,7 @@
 
 ## 模块化与热重载的范围
 
-继续使用 version.dll、实时 IL2CPP API、MinHook、游戏内 Dear ImGui；无 BepInEx、Cpp2IL、WinForms。14 个插件保留各自 DLL、清单、独立参数和管理器安装/卸载/订阅更新。可选的 SDK INativeCachedInternalCalls 接口用于陀螺仪缓存替换，委托由宿主管理生命周期，卸载清除插件回调。
+继续使用实时 IL2CPP API、游戏内 Dear ImGui（无 BepInEx、Cpp2IL、WinForms）；独立模式通过 `version.dll` 与 MinHook 启动，后续提交（`6766bdb`）补充了托管模式支持：新增独立编译产出的 `Gkms.NativeOverlay.dll`、`Gkms.Bridge.Entry.Initialize` 的 `StartupV2`（新增 `OverlayLibrary` 路径字段，未提供时回退到 `version.dll`）以及 `GkmsOverlaySetHooks(ExternalCreateHook, ExternalToggleHook, ExternalToggleHook)` 导出，供外部宿主注入 Present/ResizeBuffers Hook 后端而无需复用内置 MinHook。14 个插件保留各自 DLL、清单、独立参数和管理器安装/卸载/订阅更新。可选的 SDK INativeCachedInternalCalls 接口用于陀螺仪缓存替换，委托由宿主管理生命周期，卸载清除插件回调。
 
 文本、贴图资源只从对应插件 resources 读取，采集写对应插件 output。不回退到旧共享 local-files。已有用户配置和下载资源不作为本轮更新内容。
 
@@ -98,6 +98,6 @@
 
 ## 待实机验证
 
-至少还需要真实游戏中的登录/iOS余额、各类型文本及字幕/字体切景、贴图开启/重载/关闭、画质与物理即时变化、Live/摄影镜头和陀螺仪、服装/名片、自动拍照、卡牌、SP日程和窗口切换。不能因为其中一项成功就把其余项目标成已验证。
+至少还需要真实游戏中的登录/iOS余额、各类型文本及字幕/字体切景、贴图开启/重载/关闭、画质与物理即时变化、Live/摄影镜头和陀螺仪、服装/名片、自动拍照、卡牌、SP日程和窗口切换，以及托管模式下通过 `StartupV2` / `Gkms.NativeOverlay.dll` / `GkmsOverlaySetHooks` 注入外部 Hook 后的游戏内渲染与面板交互验证。不能因为其中一项成功就把其余项目标成已验证。
 
 此前用户反馈过旧版贴图“目测正常”，旧日志曾记录主页六张图全部替换并恢复；该事实只适用于当时版本。当前补丁未收到新的游戏日志，因此没有“全部功能已实机还原”的结论。

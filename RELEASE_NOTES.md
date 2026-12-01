@@ -1,3 +1,7 @@
+## 当前源码变更（v2.0.7 之后）
+
+- 新增托管模式支持：构建产出增加 `Gkms.NativeOverlay.dll`（随运行时布署至 `gakumas-local\re\`），`Gkms.Bridge.Entry.Initialize` 支持 `StartupV2`（附加 `OverlayLibrary` 字段，缺省回退至 `version.dll`），原生覆盖层导出 `GkmsOverlaySetHooks(ExternalCreateHook, ExternalToggleHook, ExternalToggleHook)` 以允许外部宿主在保留独立 `version.dll` 形态的同时注入外部 Present/ResizeBuffers Hook 后端。
+
 ## 下载
 
 - `Gkms-RE-2.0.7-win-x64.zip`：Windows x64 框架，解压到游戏目录。

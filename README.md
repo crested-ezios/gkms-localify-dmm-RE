@@ -11,7 +11,7 @@
 ## 安装
 
 1. 准备 Windows x64、DX11 和 [.NET x64 Runtime](https://dotnet.microsoft.com/download/dotnet)（6 或更新版本）。
-2. 关闭游戏，解压 Release 中的 `Gkms-RE-*-win-x64.zip`，将 `version.dll` 和 `gakumas-local` 放到 `gakumas.exe` 同级目录。升级时保留已有配置和插件资源；旧 BepInEx 入口 `winhttp.dll` 需先停用。
+2. 关闭游戏，解压 Release 中的 `Gkms-RE-*-win-x64.zip`，将 `version.dll` 和 `gakumas-local` 放到 `gakumas.exe` 同级目录（**独立模式**）。升级时保留已有配置和插件资源；旧 BepInEx 入口 `winhttp.dll` 需先停用。若由外部宿主加载（**托管模式**，如配合 GakuLoader），无需替换根目录下宿主的 `version.dll`：宿主通过 `Gkms.Bridge.Entry.Initialize` 的 `StartupV2` 传入 `OverlayLibrary`（指向 `gakumas-local\re\Gkms.NativeOverlay.dll`），并可调用 `GkmsOverlaySetHooks(ExternalCreateHook, ExternalToggleHook, ExternalToggleHook)` 注入外部 Hook 后端。
 3. 自行启动游戏，按 **Ctrl+U**，在「插件库」安装需要的插件，再到「已安装」启用。插件默认停用，状态为「待重启」的更改在下次启动生效。
 
 从旧版升级时，可在游戏关闭后删除 `gakumas-local\re` 下遗留的 `Gkms.Manager.exe`、`Gkms.Manager.dll`、`Gkms.Manager.deps.json` 和 `Gkms.Manager.runtimeconfig.json`；插件管理统一在游戏内完成。

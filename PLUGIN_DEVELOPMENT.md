@@ -4,7 +4,7 @@
 
 本规范适用于全部内置插件和第三方插件。新插件只依赖公开 SDK，以 DLL + `plugin.json` 安装到自己的插件目录；不需要在宿主或管理器中登记名称、参数或资源更新入口。插件内部的类组织、算法和功能范围由作者决定。
 
-当前运行环境：Windows x64，原生 `version.dll` 入口托管 .NET 6，运行时 IL2CPP API 与 MinHook 提供游戏接入。使用 .NET SDK 8 或更新版本编译，插件目标框架为 `net6.0`。插件运行时依赖由其包提供，SDK 由宿主统一提供；无需 BepInEx 或生成 interop 程序集。
+当前运行环境：Windows x64，支持两种宿主形态——**独立模式**通过原生 `version.dll` 入口托管 .NET 6，**托管模式**可由外部宿主通过 `Gkms.Bridge.Entry.Initialize` 的 `StartupV2`（附加 `OverlayLibrary` 字段指向 `gakumas-local\re\Gkms.NativeOverlay.dll`）与 `GkmsOverlaySetHooks(ExternalCreateHook, ExternalToggleHook, ExternalToggleHook)` 注入外部 Hook 后端并复用游戏内 ImGui 覆盖层；两种模式下运行时均通过 IL2CPP API 与 Hook 后端提供游戏接入。使用 .NET SDK 8 或更新版本编译，插件目标框架为 `net6.0`。插件运行时依赖由其包提供，SDK 由宿主统一提供；无需 BepInEx 或生成 interop 程序集。
 
 ## 1. 插件组成
 
@@ -271,13 +271,13 @@ if ($LASTEXITCODE -ne 0) { throw "插件构建失败 $LASTEXITCODE" }
 
 ```powershell
 $project = Join-Path $PWD 'Sdk\Gkms.Sdk.csproj'
-$output = Join-Path $PWD 'out\Release\sdk'
+$output = Join-Path $PWD 'out\sdk'
 [string[]]$arguments = @('pack', $project, '-c', 'Release', '-o', $output)
 & dotnet @arguments
 if ($LASTEXITCODE -ne 0) { throw "SDK 打包失败 $LASTEXITCODE" }
 ```
 
-发布时携带 `plugin.json`、主 DLL、`.deps.json` 及私有依赖；不携带 SDK、ImGui.NET、cimgui、Host、Manager、Bridge。参考独立官方插件仓库的 `Plugins\Plugin.targets`；独立作者可采用自己的构建工具，无需复制仓库目录结构。管理器支持在线插件源及版本更新；不自动下载依赖插件，也不提供签名审核服务。
+发布时携带 `plugin.json`、主 DLL、`.deps.json` 及私有依赖；不携带 SDK、ImGui.NET、cimgui、Gkms.NativeOverlay.dll、Host、Manager、Bridge。参考独立官方插件仓库的 `Plugins\Plugin.targets`；独立作者可采用自己的构建工具，无需复制仓库目录结构。管理器支持在线插件源及版本更新；不自动下载依赖插件，也不提供签名审核服务。
 
 ### 插件订阅源格式与发布
 

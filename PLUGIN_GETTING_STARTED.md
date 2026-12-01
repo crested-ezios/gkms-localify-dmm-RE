@@ -4,7 +4,7 @@
 
 ## 1. 准备 SDK 和开发环境
 
-需要 Windows x64、PowerShell 7 和 .NET SDK 8 或以上。插件编译目标为 `net6.0`；实际使用插件还需要匹配当前 API 的 RE 框架及其运行环境。开发普通 C# 插件不需要编译框架的 C++ 入口，也不需要 BepInEx 或预生成的游戏 interop DLL。
+需要 Windows x64、PowerShell 7 和 .NET SDK 8 或以上。插件编译目标为 `net6.0`；实际使用插件还需要匹配当前 API 的 RE 框架及其运行环境（既支持独立部署 `version.dll`，也支持由外部宿主通过 `StartupV2`/`OverlayLibrary` 加载 `Gkms.NativeOverlay.dll` 并通过 `GkmsOverlaySetHooks` 注入 Hook 后端的托管模式；两种模式对插件公开相同的 API 2 契约）。开发普通 C# 插件不需要编译框架的 C++ 入口，也不需要 BepInEx 或预生成的游戏 interop DLL。
 
 当前 SDK 包为 `Gkms.Sdk.2.0.7.nupkg`，插件清单使用 `apiVersion: 2`。SDK 包版本、API 等级和你自己的插件版本是三个不同的值。使用本版新增方法或字段级重启声明时，运行环境须为框架 2.0.7 或更新版本。
 
@@ -159,7 +159,7 @@ Write-Output $zipPath
 
 同名 ZIP 已存在时，此命令会报错。仅在本地调试时手动删除旧 ZIP 后重打；已发布的版本请递增版本号。新增私有依赖后，需要扩充打包列表，并保留 `.deps.json` 和私有 `runtimes` 的相对目录结构；不要只复制主 DLL。
 
-插件包不能包含 `Gkms.Sdk`、ImGui.NET、cimgui、Host、Manager、Runtime，也不要加入 `bin/obj` 整个目录、源码、用户配置、日志或缓存。不要直接压缩已经在游戏中使用的插件目录，以免混入个人资源和采集结果。
+插件包不能包含 `Gkms.Sdk`、ImGui.NET、cimgui、Gkms.NativeOverlay.dll、Host、Manager、Runtime，也不要加入 `bin/obj` 整个目录、源码、用户配置、日志或缓存。不要直接压缩已经在游戏中使用的插件目录，以免混入个人资源和采集结果。
 
 ## 5. 本地安装和验证
 
